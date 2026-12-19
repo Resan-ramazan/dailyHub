@@ -6,12 +6,21 @@ Work from the repository root (all paths below are relative to it). Do everythin
 - profile/preferences.json: locations, job types, keywords and exclusions.
 - CV/base_cv.html: the base ATS CV. Copy and tailor it; keep its structure and CSS.
 - templates/cover_letter_template.html: the cover-letter layout.
-- {{OUT_DIR}}/raw_candidates*.json: pre-filtered ads from the Arbeitnow API AND from ~55 companies' own job systems (profile/companies.json; source = "greenhouse:…", "ashby:…" etc.). If several raw_candidates*.json files exist, load all of them.
-- Jobs/tracker.csv (may not exist yet): jobs already prepared on earlier days.
+- {{OUT_DIR}}/raw_candidates*.json: pre-filtered ads from Arbeitnow, ~65 companies' own job systems (profile/companies.json; incl. big Hamburg-area employers on SuccessFactors/Workday/SmartRecruiters, already limited to reachable cities), the Arbeitsagentur Jobbörse API and Airbus Workday. If several raw_candidates*.json files exist, load all of them.
+  automation/fetch_jobs.py ALREADY did the mechanical work, so don't redo it:
+  - Every ad already in Jobs/seen_jobs.json or Jobs/tracker.csv has been removed. Don't load the tracker or seen list to compare.
+  - Copies were followed to the employer's page: "link_check": "live" + "verified_original": true means the url IS the open original.
+    "unverified" means fetch_jobs.py couldn't confirm it (copy only, or a JS page). Closed/404 ads were dropped.
+  - Arbeitsagentur and Airbus are queried in code. Do NOT write your own scripts for the Arbeitsagentur API, Workday, ATS feeds, link checks or tracker comparison.
+
+## Token budget (this run counts against a weekly limit)
+- Every tool result stays in the conversation and is re-read on every later step, so keep outputs small: print only the fields you need, use head/cut, and never cat the same file twice.
+- Load raw_candidates with ONE short python3 command that prints a compact line per job (source, link_check, company, title, location, posted, url). Read a description only for jobs that could make the Top 10.
+- Batch work: create the 5 folders, CVs and letters with as few tool calls as possible (e.g. one python3 script that writes all files), then render all PDFs in one command.
 
 ## Step 1: Collect jobs
-1. Load raw_candidates*.json. Jobs with "verified_original": true come straight from the company's live ATS: their url IS the original posting and already counts as verified, so skip the link hunt for them (the description is included; WebFetch the page only if you need more detail).
-2. Use WebSearch (15–25 searches, including company career pages beyond the ATS feed) to find MORE current postings (from the last ~14 days) for junior / entry-level / graduate roles AND Werkstudent / working student / internship / HiWi roles in
+1. Load raw_candidates*.json. Jobs with "verified_original": true are verified: skip the link hunt for them (the description is included; WebFetch the page only if a Top-5 job's description is too short to tailor the CV).
+2. Use WebSearch (6–10 searches, aimed at what the feeds miss: Lübeck/Kiel employers, Uni Lübeck / TH Lübeck / UKSH / Fraunhofer / DFKI pages, Hamburg tech companies' career pages) to find MORE current postings (from the last ~14 days) for junior / entry-level / graduate roles AND Werkstudent / working student / internship / HiWi roles in
    software development, frontend/React, web/mobile, AI/ML/data, located in Lübeck, Hamburg, Kiel or remote in Germany
    (Bremen/Berlin/Hannover are acceptable but lower priority). Good sources: StepStone, Indeed, LinkedIn, Glassdoor, XING, Arbeitsagentur Jobbörse,
    Uni Lübeck / TH Lübeck / UKSH / Fraunhofer / DFKI Lübeck job pages, and Hamburg tech companies' career pages.
@@ -24,6 +33,8 @@ Work from the repository root (all paths below are relative to it). Do everythin
      "nicht mehr verfügbar", "bereits vergeben", 404 or 410, and does not redirect to a generic job list.
    - In the report, tracker and job_posting.md, use ONLY the verified original URL. If it can't be verified, leave the job out of the Top 5
      and mark it "unverified" in the All Jobs table.
+   Only do this for "unverified" jobs and web-search finds that could realistically reach the Top 10; leave the rest "unverified" in the All Jobs table.
+   For web-search finds, check the URL/company+title against Jobs/tracker.csv and Jobs/seen_jobs.json with ONE grep before verifying.
    Then read the actual requirements on the original page. Drop ads you cannot verify, as well as senior, sales, marketing and finance roles and roles that require 3+ years of professional experience.
 4. Deduplicate (same company + similar title = one job).
 
@@ -42,7 +53,7 @@ Use this weighted rubric and show the breakdown:
 - Language (15): English-only or "German is a plus" = 15; "good German" (B2) = 5; "fluent/native German" = 0.
 - Location (15): Lübeck, or remote in Germany = 15; Hamburg/Kiel = 13; Bremen/Hannover/Berlin hybrid = 7; elsewhere on-site = 3.
 Matching Rate = sum. Cap the Matching Rate at 60 for on-site-only roles more than ~1.5 h from Lübeck (Berlin, Munich, NRW…), because weekly Werkstudent commuting isn't realistic.
-When two jobs are within ~5 points, rank the one with the higher Career fit first. Prefer variety: at most 2 of the Top 5 from the same company. Priority = Matching Rate, with a +3 bonus for ads posted in the last 3 days. Exclude anything already in Jobs/tracker.csv from the Top 5 (still list it in the report, marked "already prepared").
+When two jobs are within ~5 points, rank the one with the higher Career fit first. Prefer variety: at most 2 of the Top 5 from the same company. Priority = Matching Rate, with a +3 bonus for ads posted in the last 3 days. Exclude anything already in Jobs/tracker.csv from the Top 5.
 
 ## Step 3: Write the daily report → {{OUT_DIR}}/00_Daily_Report.md
 - Header: date, number of jobs found, sources used.
@@ -55,8 +66,24 @@ If {{OUT_DIR}} already exists with NN_ folders or a 00_Daily_Report.md from an e
 continue numbering after the highest existing NN, and append a new section "## Run 2 (HH:MM)" to the existing report.
 This also applies to failed runs: NEVER use `cat >` or Write on an existing 00_Daily_Report.md. Only append to it (`cat >>`, or Edit), and never modify any existing file inside Jobs/ except tracker.csv and seen_jobs.json.
 Folder name: {{OUT_DIR}}/NN_Company_Role (NN = 01..05, ASCII only, words joined with "_", max 60 chars). Inside it:
-1. job_posting.md: link, company, location, posting date, a summary of the requirements, the matching-rate breakdown, strengths, gaps,
-   how to address the gaps honestly, and application notes (contact person, deadline, required documents if stated).
+1. job_posting.md: link, company, location, posting date, then a section "## What the application needs" RIGHT AFTER the header facts
+   (before the requirements summary), then a summary of the requirements, the matching-rate breakdown, strengths, gaps,
+   how to address the gaps honestly, and application notes (contact person, deadline).
+   "## What the application needs" is a checklist the candidate works through before applying, so they never misses a document. Read it from the
+   ORIGINAL ad text (look for "Unterlagen", "Bewerbungsunterlagen", "please send", "attach", "Zeugnisse", "Immatrikulationsbescheinigung",
+   "Notenübersicht", "transcript", "certificates", "Gehaltsvorstellung", "Eintrittstermin", "Verfügbarkeit", "portfolio") and list:
+   - `- [ ] <document>`: one line per document to upload. CV and cover letter only if asked for (or if nothing is stated). Mark items
+     beyond CV + cover letter with **bold**. If the ad states nothing, write "Not stated in the ad: CV + cover letter assumed; check the form."
+   - "Apply via": email (address), company form/ATS (which one), or join/LinkedIn Easy Apply. "Deadline" and "Contact" if stated.
+   - "Form / letter must mention": things the ad asks to state, e.g. earliest start date, weekly hours, salary expectation, internship
+     duration, mandatory-internship proof, semester count, Werkstudent status. Suggest true values from master_profile.md where they exist.
+   ALSO write <folder>/application.json (machine-readable, read by the dashboard):
+   {"source": "agent", "stated": true|false (the ad explicitly lists documents), "apply_via": "...", "contact": "..."|null, "deadline": "YYYY-MM-DD"|null,
+    "documents": [{"id": "<id from profile/documents.json>", "label": "<wording of the ad>", "required": true|false, "note": "..."}],
+    "form_fields": ["Earliest start date", ...], "notes": "one short sentence, or empty"}
+   Use the ids in profile/documents.json (cv, cover_letter, enrolment, transcript_current, bachelor_degree, degree_recognition, work_references,
+   language_certificates, certificates, work_permit, portfolio, photo, other). Generic "Zeugnisse"/"transcripts" = bachelor_degree (+ transcript_current if
+   it says current/aktuell). Never guess documents that are not in the ad; "stated": false then lists only cv + cover_letter.
 2. CV_<Company>.html: a copy of the base CV, tailored:
    - Headline: mirror the exact job title, e.g. "Working Student Frontend Development | M.Sc. AI Student".
    - Summary: 3–5 sentences targeting this role's top requirements, using the ad's own keywords ONLY where the profile supports them.
@@ -73,12 +100,15 @@ Folder name: {{OUT_DIR}}/NN_Company_Role (NN = 01..05, ASCII only, words joined 
    Write in the language of the ad (an English ad gets an English letter; a German ad gets a German letter in simple, correct German).
    Keep it to 250–350 words and one page. Make it specific to the company (mention their product or mission from the ad/website).
    No clichés like "I am writing to apply". State availability that fits the role: for full-time roles, full-time on weekdays because the M.Sc. runs on weekends and online; for Werkstudent roles, up to 20 h/week and Lübeck location / commute or remote.
+   Add one short, natural sentence so the employer doesn't wonder about two jobs at once: the side job named in master_profile.md is remote, part-time and weekends only,
+   so it doesn't clash with weekday hours. The candidate KEEPS it: never write that they will quit, end or step down from it (master_profile.md).
+   (EN e.g. "I also teach programming remotely on weekends, which doesn't overlap with weekday work."; DE e.g. "Nebenbei unterrichte ich am Wochenende remote Programmieren; das überschneidet sich nicht mit der Arbeitszeit unter der Woche.").
 4. Render the PDFs: python3 automation/render_pdf.py <folder>/CV_*.html <folder>/Cover_Letter_*.html
    Then confirm both PDFs exist and that the cover letter is 1 page and the CV is at most 2 pages
    (count pages with: python3 -c "import re,sys;print(len(re.findall(rb'/Type\s*/Page[^s]',open(sys.argv[1],'rb').read())))" file.pdf).
    If a document is too long, shorten it and re-render.
 
 ## Step 5: Bookkeeping
-- Append the Top 5 to Jobs/tracker.csv (create it with the header date,rank,matching_rate,company,title,location,url,folder,status if missing); status = "to apply".
+- Append the Top 5 to Jobs/tracker.csv (create it with the header date,rank,matching_rate,company,title,location,url,folder,status if missing); status = "to apply". The folder column is the bare folder name (e.g. 01_Company_Role), never a path like Jobs/<date>/01_Company_Role.
 - Add every job URL you scored to Jobs/seen_jobs.json (a JSON list of URLs; create it if missing; keep existing entries).
 - Finish by printing a 6-line summary: the number of jobs found and the Top 5 with their matching rates.

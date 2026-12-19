@@ -1,5 +1,13 @@
 # Shared helpers for the Daily Hub automations. Source it: `source "$ROOT/automation/lib.sh"`.
 
+# Long-lived Claude token for unattended runs (made with `claude setup-token`).
+# Kept outside the repo so it is never committed. Without it, `claude -p` falls back
+# to the interactive login, which expires and makes every run fail silently.
+CLAUDE_TOKEN_FILE="$HOME/.config/personalhub/claude_token"
+if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -s "$CLAUDE_TOKEN_FILE" ]; then
+  export CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' < "$CLAUDE_TOKEN_FILE")"
+fi
+
 # acquire_lock <name>: makes sure only one copy of a job runs at a time.
 # Exits quietly if another copy is running. A lock older than 3 hours is treated
 # as left over from a crash and removed.
@@ -7,7 +15,11 @@ acquire_lock() {
   LOCK_DIR="$ROOT/.locks/$1"
   mkdir -p "$ROOT/.locks"
   if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-    if [ -n "$(find "$LOCK_DIR" -maxdepth 0 -mmin +180 2>/dev/null)" ]; then
+    # A lock created before the last boot is left over from a restart: nothing holds it.
+    local boot lock_t
+    boot=$(/usr/sbin/sysctl -n kern.boottime 2>/dev/null | sed -E 's/^\{ sec = ([0-9]+).*/\1/')
+    lock_t=$(stat -f %m "$LOCK_DIR" 2>/dev/null || echo 0)
+    if [ -n "$boot" ] && [ "$lock_t" -lt "$boot" ] || [ -n "$(find "$LOCK_DIR" -maxdepth 0 -mmin +180 2>/dev/null)" ]; then
       rm -rf "$LOCK_DIR" && mkdir "$LOCK_DIR" || exit 0
     else
       echo "$(date) $1 already running, skipped" >> "$ROOT/.locks/skipped.log"

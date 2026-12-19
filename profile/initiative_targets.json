@@ -1,0 +1,28 @@
+{
+ "_comment": "Initiativbewerbung targets (example data: Microsoft's sample company names). priority 1 = English likely enough + strong fit, 2 = good fit / language unclear, 3 = German likely needed. status: new | prepared | sent | replied | rejected | skip. automation/run_initiative.sh picks the next 'new' ones (per_run per week). Edit freely: add companies, set skip.",
+ "per_run": 5,
+ "targets": [
+  {
+   "name": "Contoso Ltd.",
+   "group": "home",
+   "city": "Your City",
+   "website": "https://www.example.com",
+   "why_fit": "Software company with an AI team; posted student roles before",
+   "priority": 1,
+   "status": "new",
+   "contact": "careers@example.com",
+   "notes": ""
+  },
+  {
+   "name": "Fabrikam, Inc.",
+   "group": "region",
+   "city": "Nearby Town",
+   "website": "https://www.example.org",
+   "why_fit": "Mid-sized manufacturer building internal data tools",
+   "priority": 2,
+   "status": "new",
+   "contact": "",
+   "notes": "Language unclear; check the career page"
+  }
+ ]
+}

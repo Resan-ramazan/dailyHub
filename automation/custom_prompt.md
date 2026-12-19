@@ -31,6 +31,7 @@ Today's output folder is Jobs/{{DATE}}/. Create ONE new folder there named M_<Co
 NEVER modify or delete any existing folder or file in Jobs/ (except appending to Jobs/tracker.csv).
 Inside the new folder write, following Step 4 of daily_prompt.md:
 1. job_posting.md: start with "# <Role> at <Company>", then "**Link:** <url or 'pasted ad'>", "Matching Rate: NN %" with the breakdown, and everything Step 4 asks for.
+   Include the "## What the application needs" checklist from Step 4 and also write application.json in the folder (same schema). Read the documents from the original ad and, if visible, its apply form.
    Add a section "## ATS keyword check": a table of keyword | in CV? | where (skills / bullet / summary) | note. End it with the coverage: X of Y must-have keywords covered.
 2. CV_<Company>.html, tailored per Step 4. ATS rules: standard headings (Summary, Technical Skills, Experience, Projects, Education, Languages),
    single column, no tables/images/icons/text boxes, the exact job title in the headline, dates in a consistent format, both the long form and the

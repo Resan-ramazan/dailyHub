@@ -14,7 +14,17 @@ acquire_lock jobs
 trap release_lock EXIT INT TERM
 
 echo "=== $(date) start ===" >> "$LOG"
+START=$(date +%s)
+RUN_JSON=$(mktemp -t claude-run)
 python3 automation/fetch_jobs.py "$OUT" >> "$LOG" 2>&1
+# Are the older "to apply" ads still open? (dashboard board; no Claude tokens)
+python3 automation/check_open.py >> "$LOG" 2>&1
+# Ordered "apply this week" list from the still-open ones -> Jobs/backlog.md (no Claude tokens)
+BACKLOG=$(python3 automation/backlog.py 2>> "$LOG")
+echo "$BACKLOG" >> "$LOG"
+if [ "$(date +%u)" = "1" ] && [ -f Jobs/backlog.md ]; then  # Mondays: reminder to work through the pile
+  osascript -e "display notification \"$(echo "$BACKLOG" | sed 's/^backlog: //; s/ (.*//')\" with title \"Apply this week\" subtitle \"Jobs/backlog.md\" sound name \"Glass\""
+fi
 
 PROMPT=$(sed -e "s|{{OUT_DIR}}|$OUT|g" -e "s|{{DATE}}|$DATE|g" automation/daily_prompt.md)
 
@@ -22,8 +32,15 @@ caffeinate -ims timeout 60m claude -p "$PROMPT" \
   --permission-mode acceptEdits \
   --allowedTools "Read" "Write" "Edit" "Glob" "Grep" "WebSearch" "WebFetch" \
      "Bash(python3:*)" "Bash(mkdir:*)" "Bash(ls:*)" "Bash(cp:*)" \
-  >> "$LOG" 2>&1
+  --output-format json > "$RUN_JSON" 2>> "$LOG"
 STATUS=$?
+# Final message + token/cost line into the log; one row per run in Jobs/logs/usage.csv.
+python3 automation/record_usage.py claude jobs-daily "$RUN_JSON" "$START" "$LOG_DIR/usage.csv" >> "$LOG" 2>&1
+# Per-feature split of the same run (which step ate the tokens) -> Jobs/logs/usage_features.csv.
+SID=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("session_id",""))' "$RUN_JSON" 2>/dev/null)
+[ -n "$SID" ] && python3 automation/usage_breakdown.py "$SID" --run-json "$RUN_JSON" --kind jobs-daily \
+  --csv "$ROOT/Jobs/logs/usage_features.csv" >> "$LOG" 2>&1
+rm -f "$RUN_JSON"
 echo "=== $(date) end (exit $STATUS) ===" >> "$LOG"
 
 # Upload results to GitHub so they can be read on the phone (failure here never blocks the local result).

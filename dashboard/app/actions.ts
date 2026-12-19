@@ -2,11 +2,13 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
-import { MINE_ID, ROOT, STATUSES, deleteMyJob, readMyJob, readTracker, saveMyJob, setTrackerStatus } from "@/lib/jobs";
+import { MINE_ID, ROOT, STATUSES, deleteMyJob, readMyJob, readTracker, saveMyJob, setChecklistItem, setTrackerStatus } from "@/lib/jobs";
+import { INIT_STATUSES, type InitStatus, readInitiative, setInitiativeStatus } from "@/lib/initiative";
 import { ID_RE, addFeedback, createLecture, deleteCard, deleteLecture, gradeCard, patchTrack, readLecture, readTrack, setLectureStatus } from "@/lib/learn";
 import { addHabit, deleteHabit, mutateStudy, toggleHabit, updateHabit } from "@/lib/routine";
 import { addDays, localDate, newId } from "@/lib/store";
 import { type Priority, addTodo, deleteTodo, patchTodo, readTodos } from "@/lib/todos";
+import { dismissMail, findMail } from "@/lib/mail";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const date = (v: unknown) => (typeof v === "string" && DATE_RE.test(v) ? v : null);
@@ -31,6 +33,27 @@ export async function updateStatus(jobDate: string, folder: string, status: stri
       });
     }
   }
+  refresh();
+}
+
+// ---------- Initiativbewerbungen ----------
+export async function updateInitiativeStatus(id: string, status: string) {
+  if (!(INIT_STATUSES as readonly string[]).includes(status)) throw new Error("Unknown status");
+  if (!/^[\w.\-À-ɏ]+\/[\w.\-À-ɏ]+$/.test(id)) throw new Error("Bad id");
+  const app = (await readInitiative()).find((a) => a.id === id);
+  await setInitiativeStatus(id, status as InitStatus);
+  // Sending starts a follow-up clock: one todo per company, due 10 days later.
+  if (app && status === "sent" && app.status !== "sent") {
+    const title = `Follow up Initiativbewerbung: ${app.company}`;
+    if (!(await readTodos()).some((t) => t.title === title)) await addTodo({ title, due: addDays(localDate(), 10) });
+  }
+  refresh();
+}
+
+/** Ticks one item ("doc:<id>" or "field:<n>") on a job's application checklist. */
+export async function toggleChecklist(jobDate: string, folder: string, item: string, done: boolean) {
+  if (!date(jobDate) || !/^[\w.\-À-ɏ]+$/.test(folder) || !/^(doc|field):[\w-]{1,40}$/.test(item)) throw new Error("Bad checklist item");
+  await setChecklistItem(jobDate, folder, item, done);
   refresh();
 }
 
@@ -76,6 +99,23 @@ export async function retryMyJob(id: string) {
 export async function removeMyJob(id: string) {
   await deleteMyJob(String(id));
   revalidatePath("/jobs", "layout");
+}
+
+// ---------- Mail alerts ----------
+export async function dismissMailAlerts(ids: string[]) {
+  await dismissMail((Array.isArray(ids) ? ids : []).map(String));
+  refresh();
+}
+
+/** Turns a mail alert into a todo (due = the date the mail names, else today) and clears the alert. */
+export async function mailAlertToTodo(id: string) {
+  const a = await findMail(String(id));
+  if (!a) return;
+  const what = a.action || a.title;
+  await addTodo({ title: `${what} (mail: ${a.from.replace(/\s*<.*>$/, "")})`.slice(0, 200), due: date(a.due) ?? localDate(),
+                  priority: a.category === "interview" || a.category === "deadline" ? "high" : "normal", pinned: false, jobRef: null });
+  await dismissMail([a.id]);
+  refresh();
 }
 
 // ---------- Todos ----------

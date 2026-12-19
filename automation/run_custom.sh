@@ -48,12 +48,21 @@ PROMPT=$(sed -e "s|{{ID}}|$ID|g" -e "s|{{DATE}}|$DATE|g" -e "s|{{URL}}|$(esc "$U
              -e "s|{{TEXT_FILE}}|$TEXT_FILE|g" -e "s|{{NOTE}}|$(esc "$NOTE")|g" automation/custom_prompt.md)
 
 echo "=== $(date) start ===" >> "$LOG"
+START=$(date +%s)
+RUN_JSON=$(mktemp -t claude-run)
 caffeinate -ims timeout 40m claude -p "$PROMPT" \
   --permission-mode acceptEdits \
   --allowedTools "Read" "Write" "Edit" "Glob" "Grep" "WebSearch" "WebFetch" \
      "Bash(python3:*)" "Bash(mkdir:*)" "Bash(ls:*)" "Bash(cp:*)" \
-  >> "$LOG" 2>&1
+  --output-format json > "$RUN_JSON" 2>> "$LOG"
 STATUS=$?
+# Final message + token/cost line into the log; one row per run in Jobs/logs/usage.csv.
+python3 automation/record_usage.py claude jobs-custom "$RUN_JSON" "$START" "$ROOT/Jobs/logs/usage.csv" >> "$LOG" 2>&1
+# Per-feature split of the same run (which step ate the tokens) -> Jobs/logs/usage_features.csv.
+SID=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("session_id",""))' "$RUN_JSON" 2>/dev/null)
+[ -n "$SID" ] && python3 automation/usage_breakdown.py "$SID" --run-json "$RUN_JSON" --kind jobs-custom \
+  --csv "$ROOT/Jobs/logs/usage_features.csv" >> "$LOG" 2>&1
+rm -f "$RUN_JSON"
 echo "=== $(date) end (exit $STATUS) ===" >> "$LOG"
 
 if [ $STATUS -eq 0 ] && [ -f "$MINE/$ID.result.json" ]; then

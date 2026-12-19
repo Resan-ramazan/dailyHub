@@ -153,6 +153,24 @@ def codex_bin():
     return None
 
 
+def record_codex_usage(started, cwd, searches, status):
+    """Logs this Codex call's tokens and adds a row to News/logs/usage.csv. Never fails the run."""
+    try:
+        sys.path.insert(0, str(ROOT / "automation"))
+        from record_usage import append_row, codex_usage, summary_line
+        u = codex_usage(started - 5, cwd) or {}
+        cached = int(u.get("cached_input_tokens") or 0)
+        row = {"date": date.today().isoformat(), "kind": "news-codex", "status": status if u else status + " (no token data)",
+               "minutes": round((time.time() - started) / 60, 1),
+               "input": int(u.get("input_tokens") or 0) - cached, "cache_write": 0, "cache_read": cached,
+               "output": int(u.get("output_tokens") or 0), "total_tokens": int(u.get("total_tokens") or 0),
+               "web_searches": searches, "cost_usd": "", "models": "codex (ChatGPT plan)"}
+        append_row(NEWS / "logs" / "usage.csv", row)
+        log(summary_line(row))
+    except Exception as e:
+        log(f"usage not recorded: {e}")
+
+
 def call_codex(prompt, schema_obj=None, effort="medium"):
     """Runs Codex non-interactively with web search and a JSON schema (default: the issue schema); returns the final JSON text."""
     exe = codex_bin()
@@ -161,11 +179,14 @@ def call_codex(prompt, schema_obj=None, effort="medium"):
     with tempfile.TemporaryDirectory(prefix="newsletter-") as tmp:
         schema, out = Path(tmp) / "schema.json", Path(tmp) / "issue.json"
         schema.write_text(json.dumps(schema_obj or SCHEMA))
-        cmd = [exe, "--search", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
+        # Not --ephemeral: the saved session (~/.codex/sessions) is where the token counts come from.
+        cmd = [exe, "--search", "exec", "--skip-git-repo-check", "-s", "read-only",
                "-c", f'model_reasoning_effort="{effort}"', "--output-schema", str(schema), "-o", str(out), prompt]
         # stdin closed: otherwise codex waits for extra input when not run from a terminal.
+        started = time.time()
         r = subprocess.run(cmd, cwd=tmp, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=CODEX_TIMEOUT)
         searches = r.stdout.count("web search:") + r.stderr.count("web search:")
+        record_codex_usage(started, tmp, searches, "ok" if r.returncode == 0 and out.exists() else f"exit {r.returncode}")
         if r.returncode != 0 or not out.exists():
             tail = (r.stderr or r.stdout).strip()[-800:]
             raise RuntimeError(f"codex exited {r.returncode}: {tail}")

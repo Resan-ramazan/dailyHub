@@ -220,6 +220,61 @@
   {
    "slug": "ecoligo",
    "ats": "personio"
+  },
+  {
+   "slug": "jobs.adesso-group.com",
+   "ats": "successfactors",
+   "name": "adesso"
+  },
+  {
+   "slug": "jobs.fraunhofer.de",
+   "ats": "successfactors",
+   "name": "Fraunhofer"
+  },
+  {
+   "slug": "jobs.signal-iduna.de",
+   "ats": "successfactors",
+   "name": "SIGNAL IDUNA"
+  },
+  {
+   "slug": "jobs.tchibo.com",
+   "ats": "successfactors",
+   "name": "Tchibo"
+  },
+  {
+   "slug": "jobs.nordex-online.com",
+   "ats": "successfactors",
+   "name": "Nordex"
+  },
+  {
+   "slug": "jobs.deloitte.de",
+   "ats": "successfactors",
+   "name": "Deloitte"
+  },
+  {
+   "slug": "philips.wd3.myworkdayjobs.com/philips/jobs-and-careers",
+   "ats": "workday",
+   "name": "Philips"
+  },
+  {
+   "slug": "accenture.wd103.myworkdayjobs.com/accenture/AccentureCareers",
+   "ats": "workday",
+   "name": "Accenture"
+  },
+  {
+   "slug": "soprasteria1",
+   "ats": "smartrecruiters",
+   "name": "Sopra Steria"
+  },
+  {
+   "slug": "boschgroup",
+   "ats": "smartrecruiters",
+   "name": "Bosch"
+  },
+  {
+   "slug": "Continental",
+   "ats": "smartrecruiters",
+   "name": "Continental"
   }
  ]
 }

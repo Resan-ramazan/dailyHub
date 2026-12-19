@@ -37,7 +37,10 @@ check() {
   grep -q "end (exit 0)" "$log" 2>/dev/null && return 0  # already succeeded today
   attempts=$(grep -c " start ===" "$log" 2>/dev/null || true); attempts=${attempts:-0}
   [ "$attempts" -ge 2 ] && return 0                      # give up after 2 tries; the dashboard shows the failure
-  [ -d "$ROOT/.locks/$name" ] && return 0                # running right now
+  if [ -d "$ROOT/.locks/$name" ]; then                   # running right now (a lock from before the last boot is a leftover)
+    local boot=$(/usr/sbin/sysctl -n kern.boottime 2>/dev/null | sed -E 's/^\{ sec = ([0-9]+).*/\1/')
+    [ -n "$boot" ] && [ "$(stat -f %m "$ROOT/.locks/$name")" -ge "$boot" ] && return 0
+  fi
   online || { echo "$(date) $name due but offline, will retry" >> "$CLOG"; return 0; }
   echo "$(date) $name missed its $at run (attempts today: $attempts), starting it" >> "$CLOG"
   [ -n "${DRY_RUN:-}" ] && { echo "DRY RUN: would start $name"; return 0; }

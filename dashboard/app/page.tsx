@@ -4,6 +4,8 @@ import { MatchFigure, Section, prettyDate } from "@/components/ui";
 import { automationHealth } from "@/lib/health";
 import { listDays, readTracker } from "@/lib/jobs";
 import { learnToday } from "@/lib/learn";
+import { readMailAlerts } from "@/lib/mail";
+import { MailAlerts } from "@/components/mail";
 import { listIssues, readIssue } from "@/lib/news";
 import { habitSummary, readHabits, readStudy, studyToday } from "@/lib/routine";
 import { localDate } from "@/lib/store";
@@ -11,8 +13,8 @@ import { bigThree, doneToday, readTodos, sortOpen } from "@/lib/todos";
 
 export default async function Today() {
   const today = localDate();
-  const [todos, habitData, study, jobs, days, issues, health, learn] = await Promise.all([
-    readTodos(), readHabits(), readStudy(), readTracker(), listDays(), listIssues(), automationHealth(), learnToday(today),
+  const [todos, habitData, study, jobs, days, issues, health, learn, mail] = await Promise.all([
+    readTodos(), readHabits(), readStudy(), readTracker(), listDays(), listIssues(), automationHealth(), learnToday(today), readMailAlerts(),
   ]);
   const problems = health.filter((h) => h.state === "failed" || h.state === "missed");
 
@@ -47,6 +49,8 @@ export default async function Today() {
         <h1 className="h1">{greet}.</h1>
         <p className="sub">{progressParts.join(" · ")}{freshJobs.length > 0 && <> · {freshJobs.length} new roles</>}{issue && <> · today’s AI brief is ready</>}</p>
       </section>
+
+      <MailAlerts lastScan={mail.lastScan} alerts={mail.open.map(({ id, messageId, date, from, category, title, summary, action, due, tracker }) => ({ id, messageId, date, from, category, title, summary, action, due, tracker }))} />
 
       <Section n="01" title="Focus" aside={<>Pinned or due today, then high priority.<br /><Link href="/todo">All {openCount} open todos</Link></>}>
         <div className="panel list">

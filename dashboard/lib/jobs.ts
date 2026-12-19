@@ -22,12 +22,17 @@ export type TrackedJob = {
   url: string;
   folder: string;
   status: string;
+  /** From Jobs/open_status.json (automation/check_open.py): is the ad still online? */
+  open?: "open" | "closed" | "unknown";
+  openChecked?: string;
+  /** Required documents beyond CV + cover letter (from application.json), set on the pipeline page. */
+  extraDocs?: string[];
 };
 
 const HEADER = ["date", "rank", "matching_rate", "company", "title", "location", "url", "folder", "status"];
 
 // ---------- CSV ----------
-function parseCsv(text: string): string[][] {
+export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -52,7 +57,11 @@ function parseCsv(text: string): string[][] {
   return rows;
 }
 
-const csvField = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+export const csvField = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+async function readOpenStatus(): Promise<Record<string, { status: TrackedJob["open"]; checked: string }>> {
+  try { return JSON.parse(await fs.readFile(path.join(JOBS_DIR, "open_status.json"), "utf8")); } catch { return {}; }
+}
 
 export async function readTracker(): Promise<TrackedJob[]> {
   let text: string;
@@ -60,7 +69,8 @@ export async function readTracker(): Promise<TrackedJob[]> {
   const [head, ...rows] = parseCsv(text);
   if (!head) return [];
   const idx = (k: string) => head.indexOf(k);
-  return rows.map((r) => ({
+  const openStatus = await readOpenStatus();
+  return rows.map((r) => withOpen(openStatus, {
     date: r[idx("date")] ?? "",
     rank: Number(r[idx("rank")]) || 0,
     match: Number(r[idx("matching_rate")]) || 0,
@@ -68,9 +78,15 @@ export async function readTracker(): Promise<TrackedJob[]> {
     title: r[idx("title")] ?? "",
     location: r[idx("location")] ?? "",
     url: r[idx("url")] ?? "",
-    folder: r[idx("folder")] ?? "",
+    // The agent sometimes writes "Jobs/<date>/<folder>"; keep only the folder name.
+    folder: (r[idx("folder")] ?? "").split("/").pop() ?? "",
     status: r[idx("status")] ?? "to apply",
   }));
+}
+
+function withOpen(map: Record<string, { status: TrackedJob["open"]; checked: string }>, j: TrackedJob): TrackedJob {
+  const o = map[j.url];
+  return o ? { ...j, open: o.status, openChecked: o.checked } : j;
 }
 
 /** Rewrites only the status column of one row; all other rows are kept as they are. */
@@ -81,7 +97,7 @@ export async function setTrackerStatus(date: string, folder: string, status: str
   const di = head.indexOf("date"), fi = head.indexOf("folder"), si = head.indexOf("status");
   let hit = false;
   for (const r of rows.slice(1)) {
-    if (r[di] === date && r[fi] === folder) { r[si] = status; hit = true; }
+    if (r[di] === date && (r[fi] ?? "").split("/").pop() === folder) { r[si] = status; hit = true; }
   }
   if (!hit) throw new Error(`No tracker row for ${date}/${folder}`);
   const out = rows.map((r) => r.map(csvField).join(",")).join("\n") + "\n";
@@ -230,4 +246,54 @@ export async function saveMyJob(job: MyJob, text?: string) {
 export async function deleteMyJob(id: string) {
   if (!MINE_ID.test(id)) return;
   for (const ext of [".json", ".txt", ".log", ".result.json"]) await fs.rm(path.join(MINE_DIR, id + ext), { force: true });
+}
+
+// ---------- Application requirements (what each ad asks you to upload) ----------
+// Jobs/<date>/<folder>/application.json is written by the job agent (or automation/backfill_application.py for
+// older folders). profile/documents.json is the library of documents the candidate has; Jobs/checklists.json keeps ticks.
+export type AppDoc = { id: string; label: string; required: boolean; note?: string };
+export type Application = {
+  source: "agent" | "parsed";
+  stated: boolean;
+  apply_via?: string | null;
+  contact?: string | null;
+  deadline?: string | null;
+  documents: AppDoc[];
+  form_fields?: string[];
+  notes?: string;
+};
+export type LibraryDoc = { id: string; label: string; auto?: boolean; have: boolean | null; file?: string | null; where?: string };
+
+const BASIC_DOCS = new Set(["cv", "cover_letter"]);
+const CHECKLISTS = path.join(JOBS_DIR, "checklists.json");
+
+export async function readApplication(date: string, folder: string): Promise<Application | null> {
+  const t = await readText(date, folder, "application.json");
+  if (!t) return null;
+  try {
+    const a = JSON.parse(t) as Application;
+    return Array.isArray(a.documents) ? a : null;
+  } catch { return null; }
+}
+
+export async function readDocLibrary(): Promise<LibraryDoc[]> {
+  try { return (JSON.parse(await fs.readFile(path.join(ROOT, "profile", "documents.json"), "utf8")).documents ?? []) as LibraryDoc[]; }
+  catch { return []; }
+}
+
+/** Required documents beyond CV + cover letter, e.g. ["enrolment", "bachelor_degree"]. */
+export const extraDocs = (a: Application | null) => (a?.documents ?? []).filter((d) => d.required && !BASIC_DOCS.has(d.id));
+
+export async function readChecklist(date: string, folder: string): Promise<Record<string, boolean>> {
+  try { return (JSON.parse(await fs.readFile(CHECKLISTS, "utf8")) as Record<string, Record<string, boolean>>)[`${date}/${folder}`] ?? {}; }
+  catch { return {}; }
+}
+
+export async function setChecklistItem(date: string, folder: string, item: string, done: boolean) {
+  let all: Record<string, Record<string, boolean>> = {};
+  try { all = JSON.parse(await fs.readFile(CHECKLISTS, "utf8")); } catch {}
+  const key = `${date}/${folder}`;
+  all[key] = { ...(all[key] ?? {}), [item]: done };
+  await fs.writeFile(CHECKLISTS + ".tmp", JSON.stringify(all, null, 1), "utf8");
+  await fs.rename(CHECKLISTS + ".tmp", CHECKLISTS);
 }

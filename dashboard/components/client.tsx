@@ -53,6 +53,7 @@ export function JobsSubnav({ latestDay }: { latestDay: string | null }) {
     { href: "/jobs", label: "Overview", active: p === "/jobs" },
     { href: "/jobs/pipeline", label: "Pipeline", active: p.startsWith("/jobs/pipeline") },
     { href: "/jobs/mine", label: "My jobs", active: p.startsWith("/jobs/mine") },
+    { href: "/jobs/initiative", label: "Initiativ", active: p.startsWith("/jobs/initiative") },
     { href: latestDay ? `/jobs/day/${latestDay}` : "/jobs", label: "Reports", active: p.startsWith("/jobs/day") || p.startsWith("/jobs/job") },
   ];
   return (

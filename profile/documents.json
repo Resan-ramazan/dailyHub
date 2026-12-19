@@ -1,0 +1,18 @@
+{
+  "_comment": "the candidate's application document library. 'have': true = ready to upload, false = not available yet, null = not checked yet. 'file' = absolute path to the PDF (keep personal documents OUTSIDE the repo, e.g. ~/Documents/Bewerbungen/Unterlagen/). Agents map every required document of an ad to one of these ids; use 'other' for anything else.",
+  "documents": [
+    { "id": "cv", "label": "CV / Lebenslauf", "aliases": ["cv", "resume", "lebenslauf"], "auto": true, "have": true, "file": null },
+    { "id": "cover_letter", "label": "Cover letter / Anschreiben", "aliases": ["cover letter", "anschreiben", "motivationsschreiben", "letter of motivation"], "auto": true, "have": true, "file": null },
+    { "id": "enrolment", "label": "Enrolment certificate / Immatrikulationsbescheinigung", "aliases": ["immatrikulationsbescheinigung", "enrolment certificate", "enrollment certificate", "studienbescheinigung", "certificate of enrolment"], "have": null, "file": null, "where": "Uni Lübeck student portal (MOSES/Studierendenportal), current semester" },
+    { "id": "transcript_current", "label": "Current transcript / Notenübersicht (M.Sc.)", "aliases": ["notenübersicht", "leistungsübersicht", "transcript of records", "current grades", "aktueller notenspiegel"], "have": null, "file": null, "where": "Uni Lübeck portal; 1st semester: say 'no grades yet' and attach the B.Sc. transcript instead" },
+    { "id": "bachelor_degree", "label": "B.Sc. diploma + transcript / Bachelorzeugnis", "aliases": ["bachelorzeugnis", "hochschulzeugnis", "degree certificate", "diploma", "transcript", "zeugnisse", "abschlusszeugnis", "diploma supplement"], "have": null, "file": null, "where": "WSB Merito Poznań diploma + Diploma Supplement (English)" },
+    { "id": "degree_recognition", "label": "Degree recognition / Zeugnisbewertung (ZAB)", "aliases": ["zab", "anabin", "zeugnisbewertung", "anerkennung"], "have": null, "file": null, "where": "Only some (mostly public-sector) employers ask for it" },
+    { "id": "work_references", "label": "Employer references / Arbeitszeugnisse", "aliases": ["arbeitszeugnis", "arbeitszeugnisse", "references", "reference letters", "empfehlungsschreiben", "letter of recommendation"], "have": null, "file": null, "where": "previous employers (from the profile)" },
+    { "id": "language_certificates", "label": "Language certificates / Sprachzertifikate", "aliases": ["sprachzertifikat", "language certificate", "goethe", "telc", "ielts", "toefl"], "have": null, "file": null },
+    { "id": "certificates", "label": "Other certificates / Zertifikate", "aliases": ["zertifikate", "certificates", "nachweise", "weiterbildung"], "have": null, "file": null },
+    { "id": "work_permit", "label": "Residence/work permit / Aufenthaltstitel", "aliases": ["aufenthaltstitel", "arbeitserlaubnis", "work permit", "residence permit"], "have": null, "file": null },
+    { "id": "portfolio", "label": "GitHub / portfolio link", "aliases": ["github", "portfolio", "code samples", "arbeitsproben"], "have": true, "file": null, "where": "your GitHub profile" },
+    { "id": "photo", "label": "Photo / Bewerbungsfoto", "aliases": ["foto", "bewerbungsfoto", "photo"], "have": null, "file": null },
+    { "id": "other", "label": "Other", "aliases": [], "have": null, "file": null }
+  ]
+}
